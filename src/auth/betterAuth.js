@@ -3,21 +3,41 @@ import { pool } from "../config/db.js";
 import { env } from "../config/env.js";
 
 const isDev = env.NODE_ENV === "development";
+const isProduction = env.NODE_ENV === "production";
+const useCrossSiteCookies = env.BETTER_AUTH_COOKIE_SAME_SITE === "none";
 
 const googleConfigured = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-const googleRedirectUri = `${env.BETTER_AUTH_URL}/api/auth/callback/google`;
+const googleRedirectUri = env.GOOGLE_CALLBACK_URL;
+const trustedOrigins = [
+  ...env.CORS_ORIGINS.split(",").map((origin) => origin.trim()),
+  new URL(env.FRONTEND_URL).origin,
+];
 
 if (isDev) {
   console.log("[auth] Google OAuth configured:", googleConfigured);
   console.log("[auth] Google redirect URI:", googleRedirectUri);
+  console.log("[auth] Frontend origin:", new URL(env.FRONTEND_URL).origin);
 }
 
 export const auth = betterAuth({
   database: pool,
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
-  trustedOrigins: env.CORS_ORIGINS.split(",").map((origin) => origin.trim()),
+  onAPIError: {
+    errorURL: new URL("/login?error=google_failed", env.FRONTEND_URL).toString(),
+    onError(error) {
+      console.error("[auth] Better Auth request failed:", error);
+    },
+  },
+  trustedOrigins: [...new Set(trustedOrigins)],
   emailAndPassword: { enabled: true },
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ["google"],
+      requireLocalEmailVerified: false,
+    },
+  },
   socialProviders:
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
       ? {
@@ -27,6 +47,14 @@ export const auth = betterAuth({
           },
         }
       : {},
+  advanced: {
+        useSecureCookies: isProduction,
+    defaultCookieAttributes: {
+      httpOnly: true,
+          secure: isProduction,
+      sameSite: useCrossSiteCookies ? "none" : "lax",
+    },
+  },
   user: {
     additionalFields: {
       role: {

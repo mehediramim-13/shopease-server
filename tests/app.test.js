@@ -1,5 +1,6 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import request from "supertest";
+import { pool } from "../src/config/db.js";
 
 let app;
 
@@ -47,5 +48,47 @@ describe("HTTP application", () => {
       success: false,
       data: null,
     });
+  });
+
+  it("allows the configured frontend origin for credentialed requests", async () => {
+    const response = await request(app)
+      .options("/api/me")
+      .set("Origin", "http://localhost:3000")
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "content-type");
+
+    expect(response.headers["access-control-allow-origin"]).toBe(
+      "http://localhost:3000",
+    );
+    expect(response.headers["access-control-allow-credentials"]).toBe("true");
+    expect(response.headers["access-control-allow-methods"]).toContain("POST");
+    expect(response.headers["access-control-allow-headers"]).toContain(
+      "Content-Type",
+    );
+  });
+
+  it("finds products by UUID or slug in the by-ids endpoint", async () => {
+    const product = {
+      id: "00000000-0000-0000-0000-000000000001",
+      slug: "sample-product",
+    };
+    const query = vi.spyOn(pool, "query").mockResolvedValueOnce({
+      rows: [product],
+    });
+
+    try {
+      const response = await request(app)
+        .get("/api/products/by-ids")
+        .query({ ids: product.id, slugs: product.slug });
+
+      expect(response.status).toBe(200);
+      expect(response.body.data).toEqual([product]);
+      expect(query).toHaveBeenCalledWith(
+        expect.stringContaining("p.id::text = ANY($1::text[])"),
+        [[product.id, product.slug]],
+      );
+    } finally {
+      query.mockRestore();
+    }
   });
 });
