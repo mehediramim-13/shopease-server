@@ -1,0 +1,3 @@
+{
+  "_comment": "Map product UUID to { \"mpn\": \"...\", \"ean\": \"...\" } to help Icecat lookups. Example: { \"<product-id>\": { \"mpn\": \"RTX4080S-O16G\" } }"
+}

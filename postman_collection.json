@@ -1,0 +1,78 @@
+{
+  "info": {
+    "name": "ShopEase Backend",
+    "description": "ShopEase REST API. Authenticate through Better Auth first; browser cookies are used for session-authenticated requests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    {
+      "key": "productSlug",
+      "value": "pc-components-amd-ryzen-5-5600-processor"
+    },
+    { "key": "addressId", "value": "00000000-0000-0000-0000-000000000000" },
+    { "key": "orderId", "value": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
+    },
+    {
+      "name": "Catalog",
+      "item": [
+        {
+          "name": "Categories",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/categories" }
+        },
+        {
+          "name": "Search products",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products?q=Samsung&sort=top-rated&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Product details",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products/{{productSlug}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer (requires Better Auth session cookie)",
+      "item": [
+        {
+          "name": "Cart",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/cart" }
+        },
+        {
+          "name": "Checkout summary",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/checkout/summary?addressId={{addressId}}"
+          }
+        },
+        {
+          "name": "Orders",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/orders" }
+        },
+        {
+          "name": "Start sandbox payment",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"orderId\":\"{{orderId}}\"}" },
+            "url": "{{baseUrl}}/api/payments/init"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Documentation",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/docs/openapi.json" }
+    }
+  ]
+}
