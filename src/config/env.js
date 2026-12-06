@@ -48,6 +48,7 @@ const schema = z.object({
   BACKEND_URL: z.string().url(),
   FRONTEND_URL: z.string().url(),
   CORS_ORIGINS: corsOrigins,
+  BETTER_AUTH_COOKIE_SAME_SITE: z.enum(["lax", "none"]).default("lax"),
   DATABASE_URL: postgresUrl,
   DIRECT_URL: postgresUrl,
   SUPABASE_URL: z.string().url(),
@@ -55,6 +56,7 @@ const schema = z.object({
   SUPABASE_STORAGE_BUCKET: z.string().default("product-images"),
   BETTER_AUTH_SECRET: z.string().min(32, "must contain at least 32 characters"),
   BETTER_AUTH_URL: z.string().url(),
+  GOOGLE_CALLBACK_URL: z.string().url().optional(),
   GOOGLE_CLIENT_ID: z.string().min(1).optional().default(""),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional().default(""),
   SSLCOMMERZ_STORE_ID: z.string().min(1),
@@ -88,4 +90,32 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = Object.freeze(parsed.data);
+const expectedGoogleCallbackUrl = new URL(
+  "/api/auth/callback/google",
+  parsed.data.BETTER_AUTH_URL,
+).toString();
+
+if (
+  Boolean(parsed.data.GOOGLE_CLIENT_ID) !==
+  Boolean(parsed.data.GOOGLE_CLIENT_SECRET)
+) {
+  console.error(
+    "ShopEase configuration is invalid. GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be set.",
+  );
+  process.exit(1);
+}
+
+if (
+  parsed.data.GOOGLE_CALLBACK_URL &&
+  parsed.data.GOOGLE_CALLBACK_URL !== expectedGoogleCallbackUrl
+) {
+  console.error(
+    `ShopEase configuration is invalid. GOOGLE_CALLBACK_URL must exactly match ${expectedGoogleCallbackUrl}.`,
+  );
+  process.exit(1);
+}
+
+export const env = Object.freeze({
+  ...parsed.data,
+  GOOGLE_CALLBACK_URL: parsed.data.GOOGLE_CALLBACK_URL ?? expectedGoogleCallbackUrl,
+});

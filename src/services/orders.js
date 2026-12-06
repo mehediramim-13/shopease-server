@@ -2,6 +2,8 @@ import { pool } from "../config/db.js";
 import { ONLINE_PAYMENT_METHODS } from "../config/constants.js";
 import { shippingFeeForDistrict } from "./shipping.js";
 import {
+  CUSTOMER_RECEIPT_NOTE,
+  canSellerCompleteOrder,
   canTransitionOrder,
   stockAfterReservation,
 } from "../utils/orderRules.js";
@@ -240,6 +242,19 @@ export async function transitionOrder({
     );
     const order = result.rows[0];
     if (!order) throw new ApiError(404, "Order not found");
+    if (sellerId && nextStatus === "delivered") {
+      const receipt = await client.query(
+        `SELECT 1 FROM order_status_history
+         WHERE order_id=$1 AND changed_by=$2 AND note=$3 LIMIT 1`,
+        [orderId, order.user_id, CUSTOMER_RECEIPT_NOTE],
+      );
+      if (!canSellerCompleteOrder(order.status, receipt.rowCount > 0)) {
+        throw new ApiError(
+          409,
+          "The customer must confirm receipt before you can complete this order",
+        );
+      }
+    }
     if (
       sellerId &&
       ONLINE_PAYMENT_METHODS.includes(order.payment_method) &&

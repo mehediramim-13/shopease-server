@@ -18,12 +18,22 @@ const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", env.NODE_ENV === "production" ? 1 : false);
 app.locals.auth = auth;
+const authHandler = toNodeHandler(auth);
+
+const corsOrigins = [
+  ...new Set([
+    new URL(env.FRONTEND_URL).origin,
+    ...env.CORS_ORIGINS.split(",").map((origin) => origin.trim()),
+  ]),
+];
 
 app.use(helmet());
 app.use(
   cors({
-    origin: env.CORS_ORIGINS.split(",").map((origin) => origin.trim()),
+    origin: corsOrigins,
     credentials: true,
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   }),
 );
 app.use(compression());
@@ -31,9 +41,23 @@ app.use(cookieParser());
 app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
 
 // Better Auth requires the raw request stream and must run before body parsers.
-app.all("/api/auth/sign-in/*", authRateLimit, toNodeHandler(auth));
-app.all("/api/auth/sign-up/*", authRateLimit, toNodeHandler(auth));
-app.all("/api/auth/*", toNodeHandler(auth));
+app.all("/api/auth/callback/google", async (req, res, next) => {
+  try {
+    await authHandler(req, res);
+  } catch (error) {
+    console.error("[auth] Google OAuth callback failed:", error);
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    res.redirect(
+      new URL("/login?error=google_failed", env.FRONTEND_URL).toString(),
+    );
+  }
+});
+app.all("/api/auth/sign-in/*", authRateLimit, authHandler);
+app.all("/api/auth/sign-up/*", authRateLimit, authHandler);
+app.all("/api/auth/*", authHandler);
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 

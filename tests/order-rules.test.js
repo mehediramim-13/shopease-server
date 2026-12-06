@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  canCustomerConfirmReceipt,
+  canSellerCompleteOrder,
   canTransitionOrder,
   paymentMatches,
   stockAfterReservation,
@@ -58,6 +60,15 @@ describe("order and payment rules", () => {
     expect(canTransitionOrder("placed", "confirmed")).toBe(true);
     expect(canTransitionOrder("placed", "shipped")).toBe(false);
     expect(canTransitionOrder("delivered", "cancelled")).toBe(false);
+  });
+
+  it("requires a shipped order and customer receipt before seller completion", () => {
+    expect(canCustomerConfirmReceipt("shipped", ["shipped", "shipped"])).toBe(true);
+    expect(canCustomerConfirmReceipt("shipped", ["shipped", "packed"])).toBe(false);
+    expect(canCustomerConfirmReceipt("packed", ["packed"])).toBe(false);
+    expect(canSellerCompleteOrder("shipped", true)).toBe(true);
+    expect(canSellerCompleteOrder("shipped", false)).toBe(false);
+    expect(canSellerCompleteOrder("packed", true)).toBe(false);
   });
 
   it("requires transaction, currency, amount, and order total to match", () => {

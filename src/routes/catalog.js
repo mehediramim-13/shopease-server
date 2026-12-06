@@ -87,12 +87,20 @@ catalogRouter.get(
 catalogRouter.get(
   "/products/by-ids",
   asyncHandler(async (req, res) => {
-    const slugs = String(req.query.slugs || "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 12);
-    if (!slugs.length) return sendSuccess(res, []);
+    const identifiers = [
+      ...new Set(
+        [req.query.ids, req.query.slugs]
+          .flatMap((value) => String(value || "").split(","))
+          .map((value) => value.trim())
+          .filter(Boolean),
+      ),
+    ].slice(0, 24);
+    if (!identifiers.length) return sendSuccess(res, []);
     const { rows } = await pool.query(
       `SELECT p.*,c.name AS category_name,c.slug AS category_slug FROM products p JOIN categories c ON c.id=p.category_id
-       WHERE p.slug = ANY($1::text[]) AND p.is_active=true AND p.deleted_at IS NULL`,
-      [slugs],
+       WHERE (p.id::text = ANY($1::text[]) OR p.slug = ANY($1::text[]))
+         AND p.is_active=true AND p.deleted_at IS NULL`,
+      [identifiers],
     );
     return sendSuccess(res, rows);
   }),

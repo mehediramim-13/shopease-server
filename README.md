@@ -35,8 +35,8 @@ The server checks database connectivity before listening and reports the port, e
 - `NODE_ENV`: use `development` locally, `test` in tests, and `production` when deployed.
 - `PORT`: the port your host exposes; local default is `5000`.
 - `BACKEND_URL`: externally reachable base URL for this API, such as `http://localhost:5000` locally.
-- `FRONTEND_URL`: your web app origin; payment callbacks redirect to its `/payment/result` page.
-- `CORS_ORIGINS`: comma-separated allowed frontend origins, with no trailing slash (for example `http://localhost:3000,https://shop.example.com`).
+- `FRONTEND_URL`: the exact web app origin (for example `http://localhost:3000` locally or `https://shop.example.com` in production).
+- `CORS_ORIGINS`: comma-separated additional allowed frontend origins, with no trailing slash. The `FRONTEND_URL` origin is always allowed; credentials are enabled.
 
 ### Supabase and PostgreSQL
 
@@ -52,7 +52,9 @@ The server checks database connectivity before listening and reports the port, e
 - `BETTER_AUTH_SECRET`: use a unique secret of at least 32 characters. Generate one with:
   `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
 - `BETTER_AUTH_URL`: the public base URL of the backend; locally use `http://localhost:5000`.
-- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: in [Google Cloud Console](https://console.cloud.google.com/), create/select a project, configure the OAuth consent screen, create an **OAuth client ID → Web application**, and add `http://localhost:5000` (or your backend origin) as an authorized JavaScript origin. Set the authorized redirect URI to exactly `{BETTER_AUTH_URL}/api/auth/callback/google`, for example `http://localhost:5000/api/auth/callback/google`. Copy both values into `.env`.
+- `GOOGLE_CALLBACK_URL`: optional explicit callback URI; defaults to `{BETTER_AUTH_URL}/api/auth/callback/google` and startup rejects any configured value that does not match exactly.
+- `BETTER_AUTH_COOKIE_SAME_SITE`: defaults to `lax` for same-site frontend/backend deployments. Set to `none` only for cross-site production deployments using HTTPS. Cookies are `Secure` only in production, remain host-only (no `Domain` attribute), and are `HttpOnly`.
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: set both values together. In [Google Cloud Console](https://console.cloud.google.com/), create/select a project, configure the OAuth consent screen, and create an **OAuth client ID → Web application**. Set the authorized redirect URI to exactly `GOOGLE_CALLBACK_URL` (local: `http://localhost:5000/api/auth/callback/google`; production: `<BETTER_AUTH_URL>/api/auth/callback/google`). Startup logs this URI and validates any explicit value against Better Auth's route. This server-side OAuth flow does not need an authorized JavaScript origin; if one is configured, use `FRONTEND_URL`. Set the frontend `NEXT_PUBLIC_APP_URL` to the same origin as `FRONTEND_URL`.
 - Public signup always creates a customer. Seller access is requested through the seller application API and only becomes active after admin approval.
 
 ### SSLCommerz sandbox
