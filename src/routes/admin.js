@@ -103,7 +103,12 @@ adminRouter.get(
   asyncHandler(async (req, res) => {
     const { page, limit, offset } = pagination(req.query);
     const { rows } = await pool.query(
-      "SELECT * FROM products ORDER BY created_at DESC LIMIT $1 OFFSET $2",
+      `SELECT p.*,sp.shop_name,u.name AS seller_name,u.email AS seller_email
+       FROM products p
+       LEFT JOIN seller_profiles sp ON sp.user_id=p.seller_id
+       LEFT JOIN "user" u ON u.id=p.seller_id
+       WHERE p.deleted_at IS NULL
+       ORDER BY p.created_at DESC LIMIT $1 OFFSET $2`,
       [limit, offset],
     );
     return sendSuccess(res, rows, "Products loaded", 200, { page, limit });
@@ -189,7 +194,7 @@ adminRouter.patch(
     }
     const { rows } = await pool.query(
       `UPDATE products SET category_id=$2,title=$3,short_description=$4,description=$5,brand=$6,price=$7,discount_price=$8,
-     sku=$9,stock_quantity=$10,low_stock_threshold=$11,specifications=$12,features=$13,warranty=$14,images=$15,is_active=$16
+     sku=$9,stock_quantity=$10,low_stock_threshold=$11,specifications=$12,features=$13,warranty=$14,images=$15,is_active=($16 AND is_approved)
      WHERE id=$1 RETURNING *`,
       [
         req.params.id,
@@ -267,7 +272,7 @@ adminRouter.get(
     const where = conds.length ? "WHERE " + conds.join(" AND ") : "";
     const [orders, total] = await Promise.all([
       pool.query(
-        `SELECT o.*,u.name AS customer_name,u.email AS customer_email FROM orders o JOIN "user" u ON u.id=o.user_id ${where} ORDER BY o.created_at DESC LIMIT ${vals.length + 1} OFFSET ${vals.length + 2}`,
+        `SELECT o.*,u.name AS customer_name,u.email AS customer_email FROM orders o JOIN "user" u ON u.id=o.user_id ${where} ORDER BY o.created_at DESC LIMIT $${vals.length + 1} OFFSET $${vals.length + 2}`,
         [...vals, limit, offset],
       ),
       pool.query(`SELECT count(*)::int AS total FROM orders o JOIN "user" u ON u.id=o.user_id ${where}`, vals),
@@ -422,9 +427,9 @@ adminRouter.patch(
     try {
       await client.query("BEGIN");
       const { rows } = await client.query(
-        `UPDATE "user" SET seller_status=$2,role=CASE WHEN $2='approved' THEN 'seller' ELSE 'customer' END
+        `UPDATE "user" SET seller_status=$2::seller_status,role=CASE WHEN $3::text='approved' THEN 'seller' ELSE 'customer' END
        WHERE id=$1 AND seller_status IN ('pending','rejected') RETURNING id,name,seller_status,role`,
-        [req.params.id, req.body.status],
+        [req.params.id, req.body.status, req.body.status],
       );
       if (!rows[0])
         throw new ApiError(404, "Pending seller application not found");
@@ -559,7 +564,7 @@ adminRouter.patch("/products/:id/featured", validate({ params: uuidParam, body: 
   return sendSuccess(res, rows[0], "Product featured updated");
 }));
 adminRouter.patch("/products/:id/approve", validate({ params: uuidParam }), asyncHandler(async (req, res) => {
-  const { rows } = await pool.query("UPDATE products SET is_approved=true WHERE id=$1 RETURNING *", [req.params.id]);
+  const { rows } = await pool.query("UPDATE products SET is_approved=true,is_active=true WHERE id=$1 AND deleted_at IS NULL RETURNING *", [req.params.id]);
   if (!rows[0]) throw new ApiError(404, "Product not found");
   return sendSuccess(res, rows[0], "Product approved");
 }));

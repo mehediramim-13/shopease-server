@@ -14,6 +14,7 @@ import { imageUpload } from "../middlewares/upload.js";
 import { validate } from "../middlewares/validate.js";
 import { productSchema, uuidParam } from "../validators/schemas.js";
 import { transitionOrder } from "../services/orders.js";
+import { CUSTOMER_RECEIPT_NOTE } from "../utils/orderRules.js";
 import { adjustStock } from "../services/stock.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -196,8 +197,8 @@ sellerRouter.post(
       await client.query("BEGIN");
       const { rows } = await client.query(
         `INSERT INTO products(seller_id,category_id,title,slug,short_description,description,brand,price,discount_price,sku,
-       stock_quantity,low_stock_threshold,specifications,features,warranty,images,is_active)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+       stock_quantity,low_stock_threshold,specifications,features,warranty,images,is_active,is_approved)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,false,false) RETURNING *`,
         [
           req.user.id,
           input.category_id,
@@ -215,7 +216,6 @@ sellerRouter.post(
           input.features ?? [],
           input.warranty ?? null,
           JSON.stringify(input.images ?? []),
-          input.is_active ?? true,
         ],
       );
       if (input.stock_quantity > 0) {
@@ -224,6 +224,12 @@ sellerRouter.post(
           [rows[0].id, input.stock_quantity, req.user.id],
         );
       }
+      await client.query(
+        `INSERT INTO notifications(user_id,type,title,message)
+         SELECT id,'product_review','Product awaiting review',$1
+         FROM "user" WHERE role='admin' AND is_active=true`,
+        [`${rows[0].title} was submitted for approval.`],
+      );
       await client.query("COMMIT");
       return sendSuccess(res, rows[0], "Product created", 201);
     } catch (error) {
@@ -261,7 +267,7 @@ sellerRouter.patch(
     const { rows } = await pool.query(
       `UPDATE products SET category_id=$3,title=$4,short_description=$5,description=$6,brand=$7,price=$8,
      discount_price=$9,sku=$10,stock_quantity=$11,low_stock_threshold=$12,specifications=$13,features=$14,
-     warranty=$15,images=$16,is_active=$17 WHERE id=$1 AND seller_id=$2 RETURNING *`,
+     warranty=$15,images=$16,is_active=($17 AND is_approved) WHERE id=$1 AND seller_id=$2 RETURNING *`,
       [
         req.params.id,
         req.user.id,
@@ -369,9 +375,11 @@ sellerRouter.get(
   "/orders",
   asyncHandler(async (req, res) => {
     const { rows } = await pool.query(
-      `SELECT oi.*,o.order_number,o.status AS order_status,o.payment_method,o.payment_status,o.address_snapshot,o.created_at
+      `SELECT oi.*,o.order_number,o.status AS order_status,o.payment_method,o.payment_status,o.address_snapshot,o.created_at,
+              (SELECT max(h.created_at) FROM order_status_history h
+               WHERE h.order_id=o.id AND h.changed_by=o.user_id AND h.note=$2) AS customer_received_at
      FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE oi.seller_id=$1 ORDER BY o.created_at DESC LIMIT 200`,
-      [req.user.id],
+      [req.user.id, CUSTOMER_RECEIPT_NOTE],
     );
     return sendSuccess(res, rows);
   }),
@@ -382,7 +390,7 @@ sellerRouter.patch(
   validate({
     params: uuidParam,
     body: z.object({
-      status: z.enum(["confirmed", "packed", "shipped"]),
+      status: z.enum(["confirmed", "packed", "shipped", "delivered"]),
       note: z.string().max(500).optional(),
     }),
   }),

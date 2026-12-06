@@ -1,3 +1,5 @@
+export const CUSTOMER_RECEIPT_NOTE = "Customer confirmed receipt";
+
 export function canTransitionOrder(from, to) {
   const transitions = {
     placed: ["confirmed"],
@@ -8,6 +10,18 @@ export function canTransitionOrder(from, to) {
     cancelled: [],
   };
   return transitions[from]?.includes(to) ?? false;
+}
+
+export function canCustomerConfirmReceipt(orderStatus, itemStatuses) {
+  return (
+    orderStatus === "shipped" &&
+    itemStatuses.length > 0 &&
+    itemStatuses.every((status) => status === "shipped")
+  );
+}
+
+export function canSellerCompleteOrder(orderStatus, customerReceived) {
+  return orderStatus === "shipped" && customerReceived;
 }
 
 export function stockAfterReservation(current, quantity) {
